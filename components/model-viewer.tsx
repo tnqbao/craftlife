@@ -1,0 +1,26 @@
+"use client";
+import {useEffect,useRef,useState} from 'react';
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {Box,Image as ImageIcon,RotateCcw,Maximize,Layers3,MoveUpRight} from 'lucide-react';
+import type {Model} from '@/lib/catalog';
+type Controls={reset:()=>void;rear:()=>void;explode:(on:boolean)=>void};
+export function ModelViewer({model:m}:{model:Model}){
+const [mode,setMode]=useState<'photo'|'3d'>('photo'),[photo,setPhoto]=useState(0),[ready,setReady]=useState(false),[error,setError]=useState(false),[exploded,setExploded]=useState(false);
+const host=useRef<HTMLDivElement>(null),stage=useRef<HTMLDivElement>(null),api=useRef<Controls|null>(null);
+useEffect(()=>{if(mode!=='3d'||!host.current)return;setReady(false);setError(false);setExploded(false);
+const el=host.current;let renderer:THREE.WebGLRenderer;try{renderer=new THREE.WebGLRenderer({antialias:true,alpha:true})}catch{setError(true);return}
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.25;el.appendChild(renderer.domElement);
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(38,1,.01,1000),controls=new OrbitControls(camera,renderer.domElement);
+controls.enableDamping=true;controls.minDistance=1;controls.maxDistance=12;scene.add(new THREE.HemisphereLight(0xe9f3ff,0x6b717f,2.7));const key=new THREE.DirectionalLight(0xffffff,3);key.position.set(4,5,6);scene.add(key);const rim=new THREE.DirectionalLight(0xc5ddff,1.8);rim.position.set(-4,2,-4);scene.add(rim);
+const pivot=new THREE.Group();scene.add(pivot);let active=true,frame=0;const movable:{o:THREE.Object3D;base:THREE.Vector3;offset:THREE.Vector3}[]=[];
+function reset(){camera.position.set(3.4,2.35,4.1);controls.target.set(0,0,0);controls.update()}
+reset();api.current={reset,rear:()=>{camera.position.set(-3.4,2.1,-4);controls.update()},explode:on=>{for(const part of movable)part.o.position.copy(part.base).addScaledVector(part.offset,on?1:0)}};
+const size=()=>{const w=el.clientWidth,h=el.clientHeight;if(w&&h){renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix()}};const resize=new ResizeObserver(size);resize.observe(el);size();
+const dispose=(o:THREE.Object3D)=>o.traverse(n=>{if(n instanceof THREE.Mesh){n.geometry.dispose();const materials=Array.isArray(n.material)?n.material:[n.material];for(const mat of materials){for(const val of Object.values(mat))if(val instanceof THREE.Texture)val.dispose();mat.dispose()}}});
+new GLTFLoader().load(m.glb,g=>{if(!active){dispose(g.scene);return}const bounds=new THREE.Box3().setFromObject(g.scene),center=bounds.getCenter(new THREE.Vector3()),length=bounds.getSize(new THREE.Vector3()),s=2.7/Math.max(length.x,length.y,length.z);pivot.scale.setScalar(s);g.scene.position.sub(center);pivot.add(g.scene);
+g.scene.traverse(o=>{if(/^02/.test(o.name)||/^03/.test(o.name)||/^04/.test(o.name)){if(o.parent&&/^0[234]/.test(o.parent.name))return;const offset=new THREE.Vector3(0,length.y*.65,0);if(/^03/.test(o.name))offset.set(0,0,-length.z*.55);if(/^04/.test(o.name))offset.set(0,-length.y*.35,0);movable.push({o,base:o.position.clone(),offset})}});setReady(true)},undefined,()=>{if(active)setError(true)});
+const tick=()=>{frame=requestAnimationFrame(tick);controls.update();renderer.render(scene,camera)};tick();return()=>{active=false;cancelAnimationFrame(frame);resize.disconnect();controls.dispose();dispose(scene);renderer.dispose();renderer.domElement.remove();api.current=null}},[mode,m.glb]);
+return <div ref={stage}><div className="viewer-stage"><div className="viewer-toolbar"><button className={mode==='photo'?'active':''} onClick={()=>setMode('photo')}><ImageIcon size={15}/> Photos</button><button className={mode==='3d'?'active':''} onClick={()=>setMode('3d')}><Box size={15}/> 3D viewer</button></div>{mode==='photo'?<img className="viewer-photo" src={m.gallery[photo]||m.cover} alt={m.title}/>:<><div ref={host} className="viewer-canvas"/>{!ready&&<div className="viewer-loading"><img src={m.cover} alt="Model preview"/><span>{error?'3D viewer unavailable on this device':'Loading 3D model…'}</span></div>}<div className="viewer-controls"><button title="Reset view" onClick={()=>api.current?.reset()}><RotateCcw size={17}/></button><button title="Rear view" onClick={()=>api.current?.rear()}><MoveUpRight size={17}/></button>{m.parts&&<button title="Explode parts" aria-pressed={exploded} onClick={()=>{api.current?.explode(!exploded);setExploded(!exploded)}}><Layers3 size={17}/></button>}</div><span className="viewer-hint">Drag to orbit · Scroll to zoom</span></>}<button className="viewer-fullscreen" title="Full screen" onClick={()=>{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});else stage.current?.requestFullscreen().catch(()=>{})}}><Maximize size={16}/></button></div><div className="thumb-grid">{m.gallery.map((src,i)=><button key={src} className={mode==='photo'&&photo===i?'active':''} onClick={()=>{setPhoto(i);setMode('photo')}}><img src={src} alt={'View '+(i+1)}/></button>)}<button onClick={()=>setMode('3d')} className={mode==='3d'?'active':''}><Box size={23}/><span>3D</span></button></div></div>}
+
