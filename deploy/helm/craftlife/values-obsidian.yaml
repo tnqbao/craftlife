@@ -1,0 +1,10 @@
+# Temporary production placement while the stateless nodepool cannot provision.
+# Use standard values.yaml after worker-stateless recovers.
+nodeSelector:
+  workload-tier: null
+  kubernetes.io/hostname: obsidian
+tolerations:
+  - key: dedicated
+    operator: Equal
+    value: storage
+    effect: NoSchedule
