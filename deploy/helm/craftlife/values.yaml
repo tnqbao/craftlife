@@ -1,0 +1,24 @@
+replicaCount: 1
+image:
+  repository: docker.io/gauaslab/craftlife-api
+  tag: "20261230-1"
+  pullPolicy: IfNotPresent
+existingSecret: craftlife-api-secrets
+service:
+  port: 8080
+ingress:
+  className: traefik
+  host: api-craftlife.gauas.com
+env:
+  MINIO_ENDPOINT: minio.production.svc.cluster.local:9000
+  MINIO_USE_SSL: "false"
+  MINIO_PUBLIC_URL: https://cdn.gauas.com
+  MINIO_BUCKET: craftlife
+  CORS_ORIGIN: https://craftlife.gauas.com,https://craftlife.pages.dev
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
